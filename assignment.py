@@ -1,12 +1,11 @@
 def classify(value):
     if value < 118:
         return "Below range"
-    elif value <= 122:
+    elif 118<=value <= 122:
         return "In range"
     else:
         return "Above range"
-def calculate_average(total, count):
-    return total / count
+
  
 count = int(input("Enter the number of candles: ")) 
 total = 0
@@ -23,7 +22,8 @@ for n in range(count):
         in_range += 1
     else:
         above += 1
-
+def calculate_average(total, count):
+    return total / count
 average_height = calculate_average(total,count)
 print(f"Total height: {total} mm")
 print(f"Average height: {average_height} mm")
