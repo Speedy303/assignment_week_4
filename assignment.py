@@ -1,90 +1,106 @@
-stock = {"cumin": 9, "pepper": 7, "barberry": 5, "saffron": 3}
-
-def read_amount(text):
-    text = text.strip()
-    if not text.isdigit():
-        raise ValueError("amount must be a whole number")
-    amount = int(text)
-    if amount < 1 or amount > 12:
-        raise ValueError("amount must be from 1 to 12")
-    return amount
+import json
+from math import floor
 
 
-def sell(stock, spice, amount):
-    left = stock[spice]
-    if amount > left:
-        raise ValueError(f"only {left} left")
-    stock[spice] = left - amount
+def parse_line(line):
+    parts = line.strip().split(",")
+    if len(parts) != 2:
+        raise ValueError("expected 2 values")
+
+    material = parts[0].strip().lower()
+
+    kg_text = parts[1].strip()
+    if not kg_text.isdigit():
+        raise ValueError("kg must be a whole number")
+    kg = int(kg_text)
+    if kg < 1 or kg > 100:
+        raise ValueError("kg must be from 1 to 100")
+
+    return (material, kg)
 
 
-def handle_line(stock, line):
-    if line.count(":") != 1:
-        raise ValueError("use the format 'spice: amount'")
-    parts = line.split(":")
-    spice = parts[0].strip().lower()
-    amount = read_amount(parts[1])
-    sell(stock, spice, amount)
-    return (spice, amount)
+def coupons_earned(kg):
+    return floor(kg / 10)
 
 
-assert read_amount(" 3 ") == 3
-assert read_amount("12") == 12
-
-test = {"cumin": 9, "pepper": 7}
-sell(test, "cumin", 2)
-assert test == {"cumin": 7, "pepper": 7}
-
-test = {"cumin": 9, "pepper": 7}
-assert handle_line(test, " Cumin : 3") == ("cumin", 3)
-assert test == {"cumin": 6, "pepper": 7}
-
-
-sold = {}
-accepted = 0
-rejected = 0
-
-line = input("Enter a sale: ")
-
-while line.strip().lower() != "done":
+def load_totals(filename):
     try:
-        spice, amount = handle_line(stock, line)
-    except ValueError as error:
-        rejected += 1
-        print(f"{line} -> {error}")
-    except KeyError as error:
-        rejected += 1
-        print(f"{line} -> unknown spice {error}")
+        with open(filename, "r") as file:
+            totals = json.load(file)
+    except FileNotFoundError:
+        totals = {}
+    return totals
+
+
+assert parse_line("plastic,24\n") == ("plastic", 24)
+assert parse_line(" Paper , 41 ") == ("paper", 41)
+assert coupons_earned(25) == 2
+assert coupons_earned(20) == 2
+assert coupons_earned(9) == 0
+assert load_totals("no_such_file.json") == {}
+
+
+totals = load_totals("totals.json")
+
+lines = []
+found = True
+try:
+    with open("today.csv", "r") as file:
+        header = file.readline()
+        for line in file:
+            lines.append(line)
+except FileNotFoundError:
+    print("File today.csv not found")
+    found = False
+
+if found:
+    accepted = 0
+    rejected = 0
+    today_kg = 0
+    errors = []
+
+    line_number = 1
+    for line in lines:
+        line_number += 1
+        if line.strip() == "":
+            continue
+        try:
+            material, kg = parse_line(line)
+        except ValueError as error:
+            rejected += 1
+            errors.append(f"line {line_number}: {error}")
+        else:
+            totals[material] = totals.get(material, 0) + kg
+            today_kg += kg
+            accepted += 1
+
+    with open("errors.txt", "w") as file:
+        for error in errors:
+            file.write(f"{error}\n")
+
+    with open("totals.json", "w") as file:
+        json.dump(totals, file, indent=2)
+
+    with open("history.txt", "a") as file:
+        file.write(f"{accepted} accepted, {rejected} rejected, {today_kg} kg\n")
+
+    print(f"Accepted deliveries: {accepted}")
+    print(f"Rejected deliveries: {rejected}")
+    print(f"Kilograms today: {today_kg}")
+    coupons = coupons_earned(today_kg)
+    print(f"Coupons earned: {coupons}")
+
+    if len(totals) == 0:
+        print("Totals: none")
     else:
-        sold[spice] = sold.get(spice, 0) + amount
-        accepted += 1
-        print(f"{line} -> sold")
-    line = input("Enter a sale: ")
+        print("Totals:")
+        for material, kg in totals.items():
+            print(f"  {material}: {kg}")
 
-print(f"Accepted sales: {accepted}")
-print(f"Rejected sales: {rejected}")
-
-if len(sold) == 0:
-    print("Sold: none")
-else:
-    print("Sold:")
-    for spice, packs in sold.items():
-        print(f"  {spice}: {packs}")
-
-    best = None
-    best_count = 0
-    for spice, packs in sold.items():
-        if packs > best_count:
-            best = spice
-            best_count = packs
-    print(f"Best seller: {best} ({best_count} packs)")
-
-empty = []
-for spice, packs in stock.items():
-    if packs == 0:
-        empty.append(spice)
-
-if len(empty) == 0:
-    print("Out of stock: none")
-else:
-    names = ", ".join(empty)
-    print(f"Out of stock: {names}")
+        top = None
+        top_kg = 0
+        for material, kg in totals.items():
+            if kg > top_kg:
+                top = material
+                top_kg = kg
+        print(f"Top material: {top} ({top_kg} kg)")
